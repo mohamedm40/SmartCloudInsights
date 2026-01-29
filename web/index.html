@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SmartCloud Insights - Student Support</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    label { display:block; margin-top: 10px; font-weight:600; }
+    input, select { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #ccc; border-radius: 8px; }
+    button { padding: 12px 16px; border: 0; border-radius: 10px; cursor: pointer; font-weight: 700; }
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
+    .pill { display:inline-block; padding: 6px 10px; border-radius: 999px; border:1px solid #ccc; font-weight:700; }
+    ul { margin: 8px 0 0; padding-left: 18px; }
+    .muted { color:#666; font-size: 14px; }
+    .ok { color: #0a7; font-weight: 700; }
+    .err { color: #c00; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+  <h1>SmartCloud Insights (Student Support)</h1>
+  <p class="muted">Decision-support tool: predicts risk of underperformance and recommends study resources.</p>
+
+  <div class="card">
+    <h2>Enter Indicators</h2>
+
+    <div class="row">
+      <div>
+        <label>Study Time (1-4)</label>
+        <input id="studytime" type="number" min="1" max="4" value="2" />
+      </div>
+      <div>
+        <label>Failures (0-3)</label>
+        <input id="failures" type="number" min="0" max="3" value="1" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Absences (0-93)</label>
+        <input id="absences" type="number" min="0" max="93" value="6" />
+      </div>
+      <div>
+        <label>Wants Higher Education?</label>
+        <select id="higher">
+          <option value="yes" selected>yes</option>
+          <option value="no">no</option>
+        </select>
+      </div>
+    </div>
+
+    <label>Internet Access?</label>
+    <select id="internet">
+      <option value="yes" selected>yes</option>
+      <option value="no">no</option>
+    </select>
+
+    <br/><br/>
+    <button onclick="runPredict()">Predict</button>
+    <span id="status" class="muted"></span>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none;">
+    <h2>Result</h2>
+    <div><span class="pill" id="riskLevel"></span></div>
+    <p><b>At-risk probability:</b> <span id="prob"></span></p>
+    <h3>Recommended resources</h3>
+    <ul id="resources"></ul>
+    <p class="muted" id="disclaimer"></p>
+  </div>
+
+<script>
+async function runPredict() {
+  const status = document.getElementById("status");
+  const resultCard = document.getElementById("resultCard");
+
+  status.textContent = " Running...";
+  status.className = "muted";
+  resultCard.style.display = "none";
+
+  const payload = {
+    features: {
+      studytime: Number(document.getElementById("studytime").value),
+      failures: Number(document.getElementById("failures").value),
+      absences: Number(document.getElementById("absences").value),
+      higher: document.getElementById("higher").value,
+      internet: document.getElementById("internet").value
+    }
+  };
+
+  try {
+    const res = await fetch("http://127.0.0.1:8000/predict", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error("API error: " + res.status + " " + txt);
+    }
+
+    const data = await res.json();
+    document.getElementById("riskLevel").textContent = "Risk: " + data.risk_level.toUpperCase();
+    document.getElementById("prob").textContent = data.at_risk_probability;
+    document.getElementById("disclaimer").textContent = data.disclaimer;
+
+    const ul = document.getElementById("resources");
+    ul.innerHTML = "";
+    (data.recommended_resources || []).forEach(r => {
+      const li = document.createElement("li");
+      li.innerHTML = `<a href="${r.url}" target="_blank" rel="noreferrer">${r.title}</a>`;
+      ul.appendChild(li);
+    });
+
+    status.textContent = " Success ✅";
+    status.className = "ok";
+    resultCard.style.display = "block";
+
+  } catch (e) {
+    status.textContent = " " + e.message;
+    status.className = "err";
+  }
+}
+</script>
+
+</body>
+</html>
